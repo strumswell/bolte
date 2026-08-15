@@ -1,0 +1,21 @@
+---
+import { profile } from "../data/profile";
+
+const year = new Date().getFullYear();
+---
+
+<footer
+  class="animate-enter mt-auto flex flex-col items-center gap-2 px-6 pt-12 pb-4 text-sm sm:flex-row sm:gap-10"
+  style="--enter-delay: 0.64s"
+>
+  <p>{profile.name} © {year}</p>
+  <nav class="flex gap-6" aria-label="Social links">
+    {
+      profile.social.map((link) => (
+        <a href={link.href} target="_blank" rel="noopener">
+          {link.label}
+        </a>
+      ))
+    }
+  </nav>
+</footer>

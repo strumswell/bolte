@@ -1,0 +1,22 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Hero from "../components/Hero.astro";
+import ProjectCarousel from "../components/ProjectCarousel.astro";
+import ExperienceList from "../components/ExperienceList.astro";
+import PhotoTimeline from "../components/PhotoTimeline.astro";
+import Lightbox from "../components/Lightbox.astro";
+import Footer from "../components/Footer.astro";
+---
+
+<BaseLayout>
+  <Hero />
+  <div class="my-10 w-full sm:my-14">
+    <ProjectCarousel />
+  </div>
+  <ExperienceList />
+  <div class="mt-10 mb-4 w-full sm:mt-14">
+    <PhotoTimeline />
+  </div>
+  <Footer />
+  <Lightbox slot="overlay" />
+</BaseLayout>

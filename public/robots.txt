@@ -1,0 +1,9 @@
+# Personal site, nothing private on it. Everything is open to crawlers,
+# search and AI assistants alike. llms.txt is the plain-text summary written
+# for the latter.
+
+User-agent: *
+Allow: /
+
+# There is one page, so a sitemap would only repeat what is already here.
+# llms.txt: https://bolte.id/llms.txt

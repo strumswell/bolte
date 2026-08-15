@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@theme {
+  /*
+   * D-DIN, configured in astro.config.mjs (@font-face rules, metric-matched
+   * fallback, preloads, licence). Only Regular and Bold exist; avoid
+   * intermediate weights so nothing renders faux-bold.
+   */
+  --font-sans: var(--font-d-din);
+
+  /* White mode palette, borrowed spirit: near-black ink, calm greys. */
+  --color-ink: #231f20;
+  --color-grey: #888888;
+  --color-soft: #e1e1e1;
+}
+
+/*
+ * Page layout rule. The project carousel's centered 610px card is the widest
+ * column on the page, and its left edge is the line the full-bleed media
+ * blocks start on. Below 680px the card goes near-full-bleed and the rule
+ * collapses to a 24px gutter.
+ */
+:root {
+  --card-w: 610px;
+}
+
+@media (max-width: 680px) {
+  :root {
+    --card-w: calc(100vw - 48px);
+  }
+}
+
+html {
+  /* Keeps the scrollbar's track reserved even when the lightbox sets
+   * overflow: hidden on the body. Without it, locking the page reclaims the
+   * scrollbar's width and every centered element slides sideways by half of
+   * it. Only has an effect where scrollbars are classic rather than overlay,
+   * which is where the jump is visible in the first place. */
+  scrollbar-gutter: stable;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(200, 200, 200, 0.8) transparent;
+}
+
+body {
+  @apply bg-white font-sans text-ink;
+  line-height: 1.5;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 200, 200, 0.5);
+  border-radius: 4px;
+}
+
+/* Default link style: quiet underline that darkens on hover. Lives in the
+ * base layer so utility classes (e.g. no-underline) can override it. */
+@layer base {
+  a {
+    @apply text-ink underline decoration-soft decoration-1 underline-offset-[3px] transition-colors duration-300;
+    text-decoration-skip-ink: auto;
+  }
+
+  a:hover {
+    @apply decoration-grey;
+  }
+}
+
+/* Entrance animation: fade up from a slight blur, staggered per element
+ * via --enter-delay. Pure CSS, no library. */
+@keyframes enter {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(24px);
+  }
+  /* End on `none` so no transform/filter lingers on ancestors after the
+   * animation (a kept transform would become a containing block and break
+   * position: fixed / sticky descendants like the lightbox). */
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+.animate-enter {
+  animation: enter 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--enter-delay, 0s);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-enter {
+    animation: none;
+  }
+
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

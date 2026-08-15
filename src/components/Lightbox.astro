@@ -1,0 +1,439 @@
+---
+import { getImage } from "astro:assets";
+import {
+  EXIF_FIELDS,
+  exifReserve,
+  getPhotos,
+  photoExifValue,
+  photoImage,
+  photoLabel,
+  photoSize,
+} from "../data/photos";
+
+const photos = await getPhotos();
+
+// Character widths to reserve per EXIF field so the caption never changes
+// width, and so never re-centers, as you step through the viewer.
+const reserve = exifReserve(photos);
+
+// Sizes a fullscreen photo is realistically painted at, from a phone to a
+// retina laptop, given as **long edges** rather than widths. A portrait shot
+// is bounded by the viewport's height, so budgeting it by width would generate
+// a 2560x3840 variant, ten megapixels that no screen ever shows.
+//
+// WebP only here: AVIF at these dimensions would multiply the build time of a
+// 300+ photo set for a saving no viewer waits on, since slides load on demand.
+const FULL_LONG_EDGES = [1024, 1536, 2048, 2560];
+const FULL_QUALITY = 78;
+
+const slides = await Promise.all(
+  photos.map(async (photo) => {
+    const { width, height, ratio } = photoSize(photo);
+
+    // Turn each long-edge budget into this photo's width, then drop anything
+    // the original cannot fill so nothing is upscaled.
+    const widths = [
+      ...new Set(
+        FULL_LONG_EDGES.map((edge) => Math.round(ratio >= 1 ? edge : edge * ratio)).filter(
+          (w) => w <= width,
+        ),
+      ),
+    ].sort((a, b) => a - b);
+    if (widths.length === 0) widths.push(width);
+
+    // The photo is object-contain inside the viewport, so its painted width is
+    // whichever is smaller: the viewport, or the viewport height scaled by the
+    // photo's own ratio. Without the second term every portrait shot would
+    // fetch a width it can never use. A browser that cannot parse this falls
+    // back to 100vw, which is the safe reading anyway.
+    const sizes = `min(100vw, calc(100vh * ${ratio.toFixed(4)}))`;
+
+    const rendered = await getImage({
+      src: photoImage(photo),
+      widths,
+      // Without an explicit width the fallback <img src> is generated at the
+      // original's full size, so every photo would also be encoded at 3840px
+      // for a candidate no browser ever picks. Pin it to the largest width we
+      // actually offer.
+      width: widths[widths.length - 1],
+      sizes,
+      format: "webp",
+      quality: FULL_QUALITY,
+    });
+
+    return {
+      photo,
+      src: rendered.src,
+      srcset: rendered.srcSet.attribute,
+      sizes,
+      width,
+      height,
+    };
+  }),
+);
+---
+
+<!-- Fullscreen swipeable photo viewer. Slides are empty shells; sources are
+     assigned on demand (current ±2) so opening the lightbox never triggers a
+     download of the whole timeline. Swiping is native scroll-snap. -->
+<!-- `inert` while closed keeps the controls below out of the tab order and the
+     accessibility tree; the script swaps it onto the rest of the page on open. -->
+<div
+  id="lightbox"
+  class="pointer-events-none fixed inset-0 z-50 bg-white opacity-0 transition-opacity duration-300 outline-none"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Photo viewer"
+  tabindex="-1"
+  inert
+>
+  <div class="lightbox-track flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden">
+    {
+      slides.map(({ photo, src, srcset, sizes, width, height }) => (
+        // The extra bottom padding reserves room for the caption strip, so a
+        // portrait photo (which fills the slide's height) never runs into the
+        // EXIF line.
+        <div
+          class="slide flex h-full w-screen shrink-0 snap-center items-center justify-center p-4 pb-20 sm:p-12 sm:pb-24"
+          data-location={photo.data.location ?? ""}
+          data-exif={EXIF_FIELDS.map((field) => photoExifValue(photo, field)).join("|")}
+        >
+          <img
+            data-src={src}
+            data-srcset={srcset}
+            sizes={sizes}
+            alt={photoLabel(photo)}
+            width={width}
+            height={height}
+            decoding="async"
+            draggable="false"
+            class="max-h-full max-w-full rounded-lg object-contain opacity-0 transition-opacity duration-300"
+            style={`aspect-ratio: ${width} / ${height}`}
+          />
+        </div>
+      ))
+    }
+  </div>
+
+  <button
+    type="button"
+    data-lightbox-close
+    class="control absolute top-4 right-4"
+    aria-label="Close photo viewer"
+  >
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+    </svg>
+  </button>
+
+  <button
+    type="button"
+    data-lightbox-prev
+    class="control absolute top-1/2 left-4 hidden -translate-y-1/2 sm:flex"
+    aria-label="Previous photo"
+  >
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+    </svg>
+  </button>
+
+  <button
+    type="button"
+    data-lightbox-next
+    class="control absolute top-1/2 right-4 hidden -translate-y-1/2 sm:flex"
+    aria-label="Next photo"
+  >
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+    </svg>
+  </button>
+
+  <!-- Full width rather than shrink-to-fit and centered: a shrink-to-fit box
+       is only as wide as its widest line, so every change in the EXIF text
+       resized it and nudged the lines inside. At full width each line centers
+       against the viewport and nothing moves. pointer-events-none keeps this
+       strip from swallowing the click-to-close on the photo behind it. -->
+  <div
+    class="pointer-events-none absolute bottom-2 left-0 flex w-full flex-col items-center gap-0.5 text-center text-xs select-none sm:bottom-4"
+  >
+    <p data-lightbox-location class="hidden"></p>
+    {/* Each field sits in a box wide enough for the widest value any photo
+        has, so the line keeps one width and the separators never move. */}
+    <p class="text-grey">
+      {
+        EXIF_FIELDS.map((field, i) => (
+          <>
+            {i > 0 && (
+              <span class="text-soft" aria-hidden="true">
+                {" · "}
+              </span>
+            )}
+            <span
+              class="inline-block text-center"
+              style={`width: ${reserve[field]}ch`}
+              data-lightbox-exif={field}
+            />
+          </>
+        ))
+      }
+    </p>
+    {/* Its own line rather than trailing the EXIF. Sharing one centered line
+        meant the counter drifted sideways on every step, because the line
+        re-centered as the settings changed width (f/4 vs f/4.5).
+
+        The index then sits in a box as wide as the widest number it can hold,
+        right-aligned, so the "/ total" after it never moves either. D-DIN has
+        no tabular figures, so font-variant-numeric cannot do this: its "1" is
+        3.95px against 6.15px for "8". */}
+    <p class="text-soft">
+      <span class="relative inline-block">
+        <span class="invisible" aria-hidden="true">{"8".repeat(String(slides.length).length)}</span>
+        {/* Not data-lightbox-index: that attribute is what the document-level
+            click handler treats as "open the viewer at this photo". */}
+        <span class="absolute inset-0 text-right" data-lightbox-counter></span>
+      </span>
+      {` / ${slides.length}`}
+    </p>
+  </div>
+</div>
+
+<style>
+  .lightbox-track {
+    scrollbar-width: none;
+    /* Touches on the track pan the track, not the page behind it: pan-x
+       refuses vertical pan gestures outright, and overscroll-behavior stops
+       the edges from chaining into pull-to-refresh or the browser's
+       back/forward swipe. Together these are what keeps a phone from
+       scrolling vertically inside the viewer. */
+    touch-action: pan-x pinch-zoom;
+    overscroll-behavior: none;
+  }
+
+  .lightbox-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .control {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    color: var(--color-ink);
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.2s ease;
+  }
+
+  .control:hover {
+    opacity: 1;
+  }
+
+  .control:disabled {
+    opacity: 0.2;
+    cursor: default;
+  }
+</style>
+
+<script>
+  import { tweenScrollLeft, cancelScrollTween, isScrollTweening } from "../scripts/scroll-tween";
+
+  const lightbox = document.getElementById("lightbox")!;
+  const track = lightbox.querySelector<HTMLElement>(".lightbox-track")!;
+  const slides = Array.from(track.querySelectorAll<HTMLElement>(".slide"));
+  const counterIndex = lightbox.querySelector<HTMLElement>("[data-lightbox-counter]")!;
+  const locationLine = lightbox.querySelector<HTMLElement>("[data-lightbox-location]")!;
+  const exifSlots = [...lightbox.querySelectorAll<HTMLElement>("[data-lightbox-exif]")];
+  const prevBtn = lightbox.querySelector<HTMLButtonElement>("[data-lightbox-prev]")!;
+  const nextBtn = lightbox.querySelector<HTMLButtonElement>("[data-lightbox-next]")!;
+
+  let isOpen = false;
+  let current = 0;
+  // The slide the viewer is heading for. Only diverges from `current` while a
+  // tween is in flight, and stepping works off this rather than `current`:
+  // held arrow keys repeat faster than the scroll settles, so stepping from
+  // `current` would aim every repeat at the same slide and just restart the
+  // animation in place.
+  let targetIndex = 0;
+  // The thumbnail that opened the viewer, so focus can go back where it came
+  // from on close.
+  let lastTrigger: HTMLElement | null = null;
+  // Whether we own a history entry, so close() knows to pop it (and popstate
+  // knows not to push another).
+  let ownsHistoryEntry = false;
+
+  // Everything on the page except the dialog itself. Marked inert while the
+  // viewer is open so Tab, screen readers and the pointer can't reach behind
+  // it. This is what makes aria-modal true in practice, and it supersedes a
+  // hand-rolled focus trap.
+  const pageRegions = Array.from(document.body.children).filter((el) => el !== lightbox);
+
+  function setPageInert(inert: boolean) {
+    pageRegions.forEach((el) => el.toggleAttribute("inert", inert));
+    lightbox.toggleAttribute("inert", !inert);
+  }
+
+  // Assign real sources only near the current slide; each image loads once.
+  // srcset goes on first so the browser resolves a candidate in one pass
+  // rather than fetching the src and then reconsidering.
+  function hydrate(index: number) {
+    for (let i = index - 2; i <= index + 2; i++) {
+      const img = slides[i]?.querySelector<HTMLImageElement>("img[data-src]");
+      if (!img) continue;
+      img.srcset = img.dataset.srcset!;
+      img.src = img.dataset.src!;
+      img.removeAttribute("data-src");
+      img.removeAttribute("data-srcset");
+      img.addEventListener("load", () => img.classList.remove("opacity-0"), { once: true });
+    }
+  }
+
+  // Captions, counter and buttons only — hydration is the caller's business,
+  // because its timing differs by path: a keyboard/button step must not load
+  // images while the tween is running (the decode work stalls the main thread
+  // and makes the animation stutter), so it hydrates on arrival instead.
+  function setCurrent(index: number) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    counterIndex.textContent = String(current + 1);
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === slides.length - 1;
+
+    // Caption. Location is optional (it comes from locations.json, not EXIF),
+    // so the line is removed rather than left as an empty gap above the
+    // camera settings.
+    const { location = "", exif = "" } = slides[current].dataset;
+    locationLine.textContent = location;
+    locationLine.classList.toggle("hidden", !location);
+
+    // Same order as EXIF_FIELDS, packed into one attribute per slide.
+    const values = exif.split("|");
+    exifSlots.forEach((slot, i) => {
+      slot.textContent = values[i] ?? "";
+    });
+  }
+
+  function open(index: number, trigger: HTMLElement | null = null) {
+    if (isOpen) return;
+    isOpen = true;
+    lastTrigger = trigger;
+    setCurrent(index);
+    hydrate(current);
+    targetIndex = current; // otherwise the first step continues a stale run
+    track.scrollLeft = slides[current].offsetLeft;
+    lightbox.classList.remove("pointer-events-none", "opacity-0");
+    // Both elements: iOS ignores overflow on the body alone.
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    setPageInert(true);
+    // Move focus into the dialog so Escape/arrows work immediately.
+    lightbox.focus({ preventScroll: true });
+
+    // A history entry means the Android back gesture closes the viewer
+    // instead of leaving the site.
+    history.pushState({ lightbox: true }, "");
+    ownsHistoryEntry = true;
+  }
+
+  // `viaHistory` is set when popstate already removed our entry.
+  function close(viaHistory = false) {
+    if (!isOpen) return;
+    isOpen = false;
+    lightbox.classList.add("pointer-events-none", "opacity-0");
+    document.documentElement.style.overflow = "";
+    document.body.style.overflow = "";
+    setPageInert(false);
+
+    // Hand focus back to the tile the viewer is currently showing, which is
+    // where the eye already is after paging through. Falls back to whatever
+    // opened it.
+    const target =
+      document.querySelector<HTMLElement>(`[data-lightbox-index="${current}"]`) ?? lastTrigger;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest", inline: "center" });
+    lastTrigger = null;
+
+    if (ownsHistoryEntry && !viaHistory) history.back();
+    ownsHistoryEntry = false;
+  }
+
+  window.addEventListener("popstate", () => {
+    if (isOpen) close(true);
+  });
+
+  function goTo(index: number) {
+    const clamped = Math.max(0, Math.min(slides.length - 1, index));
+    // Already heading there — don't restart the tween. This is also what stops
+    // a held arrow key from re-animating in place at the first/last slide.
+    if (clamped === targetIndex) return;
+    targetIndex = clamped;
+    // Update the caption and controls now; the scroll listener is muted for
+    // the duration of the tween, so nothing else would. Loading the next
+    // neighbours waits until the tween settles — the slide being stepped to
+    // is already hydrated (it was a neighbour of the previous one), and image
+    // decodes mid-animation are what made the tween stutter.
+    setCurrent(clamped);
+    // The slide's real offset, not clamped * clientWidth: clientWidth is
+    // rounded, and landing even fractionally off a snap position makes the
+    // browser correct it with a visible tick when snap is re-enabled.
+    tweenScrollLeft(track, slides[clamped].offsetLeft, 450, () => hydrate(clamped));
+  }
+
+  /** Move `delta` slides from wherever the viewer is heading. */
+  const step = (delta: number) => goTo(targetIndex + delta);
+
+  // A user swipe/scroll takes over from any running tween.
+  track.addEventListener("wheel", () => cancelScrollTween(track), { passive: true });
+  track.addEventListener("touchstart", () => cancelScrollTween(track), { passive: true });
+
+  // Any element with data-lightbox-index opens the viewer (the photo timeline
+  // needs no script of its own).
+  document.addEventListener("click", (e) => {
+    const trigger = (e.target as HTMLElement).closest<HTMLElement>("[data-lightbox-index]");
+    if (trigger) open(Number(trigger.dataset.lightboxIndex), trigger);
+  });
+
+  // Track swipes/scrolls: derive the current slide from scroll position.
+  let frame = 0;
+  track.addEventListener("scroll", () => {
+    // A tween's own scroll events would otherwise report every intermediate
+    // position as the settled slide and fight the target it is heading for.
+    if (isScrollTweening(track)) return;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const index = Math.round(track.scrollLeft / track.clientWidth);
+      if (index !== current) {
+        setCurrent(index);
+        hydrate(index);
+      }
+      targetIndex = current;
+    });
+  });
+
+  prevBtn.addEventListener("click", () => step(-1));
+  nextBtn.addEventListener("click", () => step(1));
+  lightbox.querySelector("[data-lightbox-close]")!.addEventListener("click", () => close());
+
+  // Click on the empty area around a photo closes the viewer.
+  track.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).classList.contains("slide")) close();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!isOpen) return;
+    // "Right"/"Left" are legacy key names some environments still emit.
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowRight" || e.key === "Right") step(1);
+    else if (e.key === "ArrowLeft" || e.key === "Left") step(-1);
+    else return;
+    e.preventDefault();
+  });
+
+  // Keep the current slide centered if the viewport changes while open.
+  window.addEventListener("resize", () => {
+    if (isOpen) track.scrollLeft = slides[current].offsetLeft;
+  });
+</script>

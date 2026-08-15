@@ -1,0 +1,70 @@
+---
+import { Font } from "astro:assets";
+import "../styles/global.css";
+import { profile } from "../data/profile";
+import { personSchema } from "../data/person-schema";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = `${profile.name} • ${profile.title}`,
+  description = `${profile.name}. ${profile.intro.tagline}`,
+} = Astro.props;
+
+// Scrapers need absolute URLs, so these are resolved against `site` in
+// astro.config.mjs. og.jpg is drawn at build time by src/pages/og.jpg.ts.
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL("/og.jpg", Astro.site);
+
+const schema = personSchema(Astro.site);
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="author" content={profile.name} />
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content={profile.name} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={`${profile.name}, ${profile.title}`} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <link rel="icon" href="/favicon.ico" sizes="32x32 48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {/* Emits the @font-face rules, the metric-matched fallback and the
+        preload links for D-DIN. Configured in astro.config.mjs. */}
+    <Font cssVariable="--font-d-din" preload />
+    <title>{title}</title>
+
+    {/* A data block, not executable script, so the CSP script-src does not
+        apply to it. Built from src/data so it cannot drift from the page. */}
+    <script type="application/ld+json" set:html={JSON.stringify(schema)} is:inline />
+  </head>
+  <body>
+    <!-- min-h-dvh + the footer's mt-auto keep the footer on the bottom edge
+         when the content is shorter than the viewport. -->
+    <main class="mx-auto flex min-h-dvh w-full flex-col items-center gap-4 py-16 sm:py-32">
+      <slot />
+    </main>
+    <!-- Overlays (e.g. the lightbox) that must not live inside <main>. -->
+    <slot name="overlay" />
+  </body>
+</html>

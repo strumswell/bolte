@@ -1,0 +1,34 @@
+---
+import { jobs } from "../data/experience";
+import ExperienceItem from "./ExperienceItem.astro";
+---
+
+<section
+  class="animate-enter flex w-full max-w-[496px] flex-col px-6 sm:px-0"
+  style="--enter-delay: 0.48s"
+  aria-label="Experience"
+  data-experience
+>
+  {jobs.map((job) => <ExperienceItem job={job} />)}
+</section>
+
+<script>
+  // One accordion item open at a time, driven by a single delegated listener.
+  document.querySelectorAll<HTMLElement>("[data-experience]").forEach((list) => {
+    list.addEventListener("click", (e) => {
+      const toggle = (e.target as HTMLElement).closest<HTMLElement>(".toggle");
+      const item = toggle?.closest<HTMLElement>(".experience-item");
+      if (!toggle || !item) return;
+
+      list.querySelectorAll<HTMLElement>(".experience-item.open").forEach((other) => {
+        if (other !== item) {
+          other.classList.remove("open");
+          other.querySelector(".toggle")?.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      const open = item.classList.toggle("open");
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+  });
+</script>

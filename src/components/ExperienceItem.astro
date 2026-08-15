@@ -1,0 +1,101 @@
+---
+import { Image } from "astro:assets";
+import type { Job } from "../data/experience";
+
+interface Props {
+  job: Job;
+}
+
+const { job } = Astro.props;
+---
+
+<div class="experience-item flex flex-col py-1">
+  <div class="flex items-center justify-between">
+    <a href={job.url} target="_blank" rel="noopener" class="text-sm no-underline hover:underline">
+      {job.company}
+    </a>
+    <Image
+      src={job.logo}
+      alt={job.company}
+      width={24}
+      height={24}
+      densities={[1, 2, 3]}
+      loading="lazy"
+      class="size-6 rounded-md"
+    />
+  </div>
+  <button
+    type="button"
+    class="toggle flex cursor-pointer items-start justify-between gap-2 py-1 text-left"
+    aria-expanded="false"
+  >
+    <span class="text-grey hover:text-ink flex items-start gap-2 text-sm transition-colors">
+      <span class="chevron shrink-0" aria-hidden="true"></span>
+      {job.role}
+    </span>
+    <span class="text-grey shrink-0 text-sm whitespace-nowrap tabular-nums">{job.period}</span>
+  </button>
+  <div class="details">
+    <div class="min-h-0 overflow-hidden">
+      <ul class="marker:text-grey flex list-disc flex-col gap-1 pt-1 pb-2 pl-[21px]">
+        {
+          job.highlights.map((highlight, i) => (
+            <li class="text-sm leading-normal" style={`--i: ${i}`}>
+              {typeof highlight === "string" ? (
+                highlight
+              ) : (
+                <a href={highlight.href} target="_blank" rel="noopener">
+                  {highlight.text}
+                </a>
+              )}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</div>
+
+<style>
+  .chevron {
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 0.2s ease;
+    /* Center on the first text line (14px text, 1.5 line height) so it stays
+     * put when the role wraps to a second line on narrow screens. */
+    margin-top: 7px;
+  }
+
+  .experience-item.open .chevron {
+    transform: rotate(45deg);
+  }
+
+  /* Expand/collapse via the grid-rows 0fr -> 1fr trick: animates to the
+   * content's natural height without measuring it in JS. */
+  .details {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .experience-item.open .details {
+    grid-template-rows: 1fr;
+  }
+
+  .details li {
+    opacity: 0;
+    transform: translateY(10px);
+    transition:
+      opacity 0.3s ease,
+      transform 0.3s ease;
+  }
+
+  .experience-item.open .details li {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(0.1s + var(--i) * 0.05s);
+  }
+</style>

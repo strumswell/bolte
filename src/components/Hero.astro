@@ -1,0 +1,40 @@
+---
+import { Image } from "astro:assets";
+import { profile } from "../data/profile";
+import avatar from "../assets/me.webp";
+---
+
+<header class="flex w-full max-w-[496px] flex-col gap-4 px-6 sm:px-0">
+  <Image
+    src={avatar}
+    alt={profile.name}
+    width={48}
+    height={48}
+    densities={[1, 2, 3]}
+    loading="eager"
+    class="animate-enter size-12 rounded-full object-cover"
+  />
+  <h1 class="animate-enter text-base" style="--enter-delay: 0.08s">
+    <span class="font-bold">{profile.intro.greeting}</span><br />
+    {profile.intro.tagline}
+  </h1>
+  {
+    profile.about.map((paragraph, i) => (
+      <p
+        class="animate-enter text-[17px] leading-relaxed text-pretty"
+        style={`--enter-delay: ${0.16 + i * 0.08}s`}
+      >
+        {paragraph}
+      </p>
+    ))
+  }
+  <p
+    class="animate-enter text-[17px] leading-relaxed"
+    style={`--enter-delay: ${0.16 + profile.about.length * 0.08}s`}
+  >
+    If you want to get in touch, drop me an email.<br />
+    <a href={`mailto:${profile.email}`}>{profile.email}</a>
+    <span class="text-soft select-none" aria-hidden="true"> · </span>
+    <a href={profile.cv} target="_blank" rel="noopener">CV</a>
+  </p>
+</header>
